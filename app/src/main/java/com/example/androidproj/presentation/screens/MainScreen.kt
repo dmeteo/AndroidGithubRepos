@@ -55,7 +55,8 @@ fun MainScreen(
     onTabSelected: (Int) -> Unit
 ) {
     val repoList = viewModel.repositories.collectAsState().value
-    val currentState = viewModel.loadingState.collectAsState().value
+    val isLoading = viewModel.isLoading.collectAsState().value
+    val errorMessage = viewModel.errorMessage.collectAsState().value
 
     Scaffold(
         topBar = {
@@ -82,7 +83,8 @@ fun MainScreen(
             TAB_REPOS -> {
                 Box(modifier = contentModifier) {
                     RepositoryListContent(
-                        state = currentState,
+                        isLoading = isLoading,
+                        errorMessage = errorMessage,
                         repositories = repoList,
                         onRetry = { viewModel.refreshRepositories() },
                         onItemClick = onRepoClick,
@@ -110,7 +112,8 @@ fun MainScreen(
             else -> {
                 Box(modifier = contentModifier) {
                     RepositoryListContent(
-                        state = currentState,
+                        isLoading = isLoading,
+                        errorMessage = errorMessage,
                         repositories = repoList,
                         onRetry = { viewModel.refreshRepositories() },
                         onItemClick = onRepoClick,
@@ -138,7 +141,8 @@ private fun resolveTabTitle(tab: Int): String = when (tab) {
  */
 @Composable
 private fun RepositoryListContent(
-    state: com.example.androidproj.data.remote.result.ApiResult<Unit>,
+    isLoading: Boolean,
+    errorMessage: String?,
     repositories: List<Repository>,
     onRetry: () -> Unit,
     onItemClick: (Repository) -> Unit,
@@ -148,7 +152,8 @@ private fun RepositoryListContent(
         SearchField(onSearch = onSearch)
 
         StateHandler(
-            state = state,
+            isLoading = isLoading,
+            errorMessage = errorMessage,
             onRetry = onRetry
         ) {
             LazyColumn(

@@ -59,7 +59,8 @@ fun RepoDetailsScreen(
     onBackClick: () -> Unit
 ) {
     val chosenRepo = viewModel.selectedRepository.collectAsState().value
-    val detailState = viewModel.repoDetailsState.collectAsState().value
+    val detailsLoading = viewModel.detailsLoading.collectAsState().value
+    val detailsError = viewModel.detailsError.collectAsState().value
 
     Scaffold(
         topBar = {
@@ -104,7 +105,8 @@ fun RepoDetailsScreen(
                 .padding(padding)
         ) {
             StateHandler(
-                state = detailState,
+                isLoading = detailsLoading,
+                errorMessage = detailsError,
                 onRetry = { viewModel.refreshDetails() }
             ) {
                 if (chosenRepo != null) {
