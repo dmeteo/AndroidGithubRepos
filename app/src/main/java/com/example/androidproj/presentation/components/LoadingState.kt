@@ -16,21 +16,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.androidproj.data.remote.result.ApiResult
 
 @Composable
 fun StateHandler(
-    state: ApiResult<Unit>,
+    isLoading: Boolean,
+    errorMessage: String?,
     onRetry: () -> Unit,
     content: @Composable () -> Unit
 ) {
-    when (state) {
-        is ApiResult.Loading -> LoadingView()
-        is ApiResult.Error -> ErrorView(
-            errorMessage = state.message,
+    when {
+        isLoading -> LoadingView()
+        errorMessage != null -> ErrorView(
+            errorMessage = errorMessage,
             onRetryClick = onRetry
         )
-        is ApiResult.Success -> content()
+        else -> content()
     }
 }
 

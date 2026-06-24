@@ -4,9 +4,9 @@ import com.example.androidproj.data.mapper.decodeReadmeContent
 import com.example.androidproj.data.mapper.toDomain
 import com.example.androidproj.data.models.Repository
 import com.example.androidproj.data.remote.api.GithubApi
-import com.example.androidproj.data.remote.result.ApiResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 class GithubRepositoryImpl(
     private val githubApi: GithubApi
@@ -18,50 +18,32 @@ class GithubRepositoryImpl(
         order: String,
         perPage: Int,
         page: Int
-    ): ApiResult<List<Repository>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val response = githubApi.searchRepositories(query, sort, order, perPage, page)
-            if (response.isSuccessful) {
-                val repos = response.body()?.items?.map { it.toDomain() } ?: emptyList()
-                ApiResult.Success(repos)
-            } else {
-                ApiResult.Error("Ошибка при загрузке репозиториев: ${response.code()}")
-            }
-        }.getOrElse { throwable ->
-            ApiResult.Error("Сетевая ошибка: ${throwable.message}")
+    ): List<Repository> = withContext(Dispatchers.IO) {
+        val response = githubApi.searchRepositories(query, sort, order, perPage, page)
+        if (!response.isSuccessful) {
+            throw IOException("Ошибка при загрузке репозиториев: ${response.code()}")
         }
+        response.body()?.items?.map { it.toDomain() } ?: emptyList()
     }
 
-    override suspend fun getRepository(owner: String, repo: String): ApiResult<Repository> =
+    override suspend fun getRepository(owner: String, repo: String): Repository =
         withContext(Dispatchers.IO) {
-            runCatching {
-                val response = githubApi.getRepository(owner, repo)
-                if (response.isSuccessful) {
-                    val repository = response.body()?.toDomain()
-                        ?: return@withContext ApiResult.Error("Репозиторий не найден")
-                    ApiResult.Success(repository)
-                } else {
-                    ApiResult.Error("Ошибка при загрузке репозитория: ${response.code()}")
-                }
-            }.getOrElse { throwable ->
-                ApiResult.Error("Сетевая ошибка: ${throwable.message}")
+            val response = githubApi.getRepository(owner, repo)
+            if (!response.isSuccessful) {
+                throw IOException("Ошибка при загрузке репозитория: ${response.code()}")
             }
+            response.body()?.toDomain()
+                ?: throw IllegalStateException("Репозиторий не найден")
         }
 
-    override suspend fun getReadme(owner: String, repo: String): ApiResult<String> =
+    override suspend fun getReadme(owner: String, repo: String): String =
         withContext(Dispatchers.IO) {
-            runCatching {
-                val response = githubApi.getReadme(owner, repo)
-                if (response.isSuccessful) {
-                    val rawContent = response.body()?.content
-                        ?: return@withContext ApiResult.Error("README не найден")
-                    val decodedText = decodeReadmeContent(rawContent)
-                    ApiResult.Success(decodedText)
-                } else {
-                    ApiResult.Error("Ошибка при загрузке README: ${response.code()}")
-                }
-            }.getOrElse { throwable ->
-                ApiResult.Error("Сетевая ошибка при загрузке README: ${throwable.message}")
+            val response = githubApi.getReadme(owner, repo)
+            if (!response.isSuccessful) {
+                throw IOException("Ошибка при загрузке README: ${response.code()}")
             }
+            val rawContent = response.body()?.content
+                ?: throw IllegalStateException("README не найден")
+            decodeReadmeContent(rawContent)
         }
 }

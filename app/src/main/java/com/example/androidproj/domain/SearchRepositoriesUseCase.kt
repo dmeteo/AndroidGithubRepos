@@ -3,7 +3,6 @@ package com.example.androidproj.domain
 import com.example.androidproj.data.models.Repository
 import com.example.androidproj.data.repository.FilterRepository
 import com.example.androidproj.data.repository.GithubRepository
-import com.example.androidproj.data.remote.result.ApiResult
 import kotlinx.coroutines.flow.first
 
 /**
@@ -19,7 +18,7 @@ class SearchRepositoriesUseCase(
         query: String,
         perPage: Int = 30,
         page: Int = 1
-    ): ApiResult<List<Repository>> {
+    ): List<Repository> {
         val settings = filterRepository.filterSettingsFlow.first()
 
         val finalQuery = buildString {

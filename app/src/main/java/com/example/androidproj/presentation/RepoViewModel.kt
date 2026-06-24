@@ -1,13 +1,13 @@
     package com.example.androidproj.presentation
-    
+
     import androidx.lifecycle.ViewModel
     import androidx.lifecycle.viewModelScope
     import com.example.androidproj.data.models.Repository
-    import com.example.androidproj.data.remote.result.ApiResult
     import com.example.androidproj.data.repository.FavoritesRepository
     import com.example.androidproj.domain.GetRepositoryUseCase
     import com.example.androidproj.domain.GetReadmeUseCase
     import com.example.androidproj.domain.SearchRepositoriesUseCase
+    import kotlinx.coroutines.CancellationException
     import kotlinx.coroutines.flow.MutableStateFlow
     import kotlinx.coroutines.flow.StateFlow
     import kotlinx.coroutines.flow.asStateFlow
@@ -26,39 +26,46 @@
 
         private val _repositories = MutableStateFlow<List<Repository>>(emptyList())
         val repositories: StateFlow<List<Repository>> = _repositories.asStateFlow()
-    
+
         private val _selectedRepository = MutableStateFlow<Repository?>(null)
         val selectedRepository: StateFlow<Repository?> = _selectedRepository.asStateFlow()
-    
-        private val _loadingState = MutableStateFlow<ApiResult<Unit>>(ApiResult.Loading)
-        val loadingState: StateFlow<ApiResult<Unit>> = _loadingState.asStateFlow()
-    
-        private val _repoDetailsState = MutableStateFlow<ApiResult<Unit>>(ApiResult.Success(Unit))
-        val repoDetailsState: StateFlow<ApiResult<Unit>> = _repoDetailsState.asStateFlow()
-    
+
+        // Состояние списка: простые флаги вместо обёртки-результата.
+        // Ошибки приходят из data-слоя исключениями и ловятся в try/catch ниже.
+        private val _isLoading = MutableStateFlow(false)
+        val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+        private val _errorMessage = MutableStateFlow<String?>(null)
+        val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
+        // Состояние экрана деталей.
+        private val _detailsLoading = MutableStateFlow(false)
+        val detailsLoading: StateFlow<Boolean> = _detailsLoading.asStateFlow()
+
+        private val _detailsError = MutableStateFlow<String?>(null)
+        val detailsError: StateFlow<String?> = _detailsError.asStateFlow()
+
         private val _searchQuery = MutableStateFlow(DEFAULT_SEARCH_QUERY)
         val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
-    
+
         init {
             loadRepositories()
         }
 
         fun loadRepositories(query: String = _searchQuery.value) {
             viewModelScope.launch {
-                _loadingState.value = ApiResult.Loading
+                _isLoading.value = true
+                _errorMessage.value = null
                 _searchQuery.value = query
 
-                when (val result = searchRepositoriesUseCase(query)) {
-                    is ApiResult.Success -> {
-                        _repositories.value = result.data
-                        _loadingState.value = ApiResult.Success(Unit)
-                    }
-                    is ApiResult.Error -> {
-                        _loadingState.value = ApiResult.Error(result.message)
-                    }
-                    ApiResult.Loading -> {
-                        _loadingState.value = ApiResult.Loading
-                    }
+                try {
+                    _repositories.value = searchRepositoriesUseCase(query)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _errorMessage.value = e.message ?: "Неизвестная ошибка"
+                } finally {
+                    _isLoading.value = false
                 }
             }
         }
@@ -66,44 +73,37 @@
         fun selectRepository(repository: Repository) {
             viewModelScope.launch {
                 _selectedRepository.value = repository
-                _repoDetailsState.value = ApiResult.Loading
-    
-                when (val result = getRepositoryUseCase(repository.owner, repository.name)) {
-                    is ApiResult.Success -> {
-                        val repoWithDetails = result.data
-                        loadReadmeForRepo(repoWithDetails)
-                    }
-                    is ApiResult.Error -> {
-                        _repoDetailsState.value = ApiResult.Error(result.message)
-                    }
-                    ApiResult.Loading -> {
-                        _repoDetailsState.value = ApiResult.Loading
-                    }
+                _detailsLoading.value = true
+                _detailsError.value = null
+
+                try {
+                    val repoWithDetails = getRepositoryUseCase(repository.owner, repository.name)
+                    loadReadmeForRepo(repoWithDetails)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _detailsError.value = e.message ?: "Неизвестная ошибка"
+                } finally {
+                    _detailsLoading.value = false
                 }
             }
         }
 
         private suspend fun loadReadmeForRepo(repo: Repository) {
-            when (val readmeResult = getReadmeUseCase(repo.owner, repo.name)) {
-                is ApiResult.Success -> {
-                    _selectedRepository.value = repo.copy(readme = readmeResult.data)
-                    _repoDetailsState.value = ApiResult.Success(Unit)
-                }
-                is ApiResult.Error -> {
-                    _selectedRepository.value = repo.copy(
-                        readme = "Не удалось загрузить README: ${readmeResult.message}"
-                    )
-                    _repoDetailsState.value = ApiResult.Success(Unit)
-                }
-                ApiResult.Loading -> {}
+            val readme = try {
+                getReadmeUseCase(repo.owner, repo.name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Не удалось загрузить README: ${e.message}"
             }
+            _selectedRepository.value = repo.copy(readme = readme)
         }
 
         fun clearSelection() {
-            viewModelScope.launch {
-                _selectedRepository.value = null
-                _repoDetailsState.value = ApiResult.Success(Unit)
-            }
+            _selectedRepository.value = null
+            _detailsError.value = null
+            _detailsLoading.value = false
         }
 
         fun refreshRepositories() {

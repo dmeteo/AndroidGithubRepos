@@ -1,7 +1,6 @@
 package com.example.androidproj.data.repository
 
 import com.example.androidproj.data.models.Repository
-import com.example.androidproj.data.remote.result.ApiResult
 
 interface GithubRepository {
     suspend fun searchRepositories(
@@ -10,9 +9,9 @@ interface GithubRepository {
         order: String,
         perPage: Int,
         page: Int
-    ): ApiResult<List<Repository>>
+    ): List<Repository>
 
-    suspend fun getRepository(owner: String, repo: String): ApiResult<Repository>
+    suspend fun getRepository(owner: String, repo: String): Repository
 
-    suspend fun getReadme(owner: String, repo: String): ApiResult<String>
+    suspend fun getReadme(owner: String, repo: String): String
 }
